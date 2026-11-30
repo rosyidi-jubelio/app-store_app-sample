@@ -28,6 +28,7 @@ Isi `.env.local`:
 | `JUBELIO_AUTH_URL` | Base URL `open-api-auth` (default staging) |
 | `JUBELIO_API_URL` | Base URL Open API gateway (default staging) |
 | `SESSION_SECRET` | String acak untuk menandatangani cookie session |
+| `MANUAL_LOGIN_PASSWORD` | Password login manual (default `123`) |
 | `DATABASE_URL` | Connection string Postgres. Untuk Supabase pakai connection string Session pooler |
 
 ## OAuth install flow
@@ -56,6 +57,10 @@ App berjalan di dalam iframe App Store, jadi cookie login Jubelio tidak sampai k
 Cookie session memakai `SameSite=None; Secure; Partitioned`, karena cookie `Lax` tidak terkirim dari dalam iframe lintas situs. Header `Content-Security-Policy: frame-ancestors` hanya mengizinkan app di-embed oleh origin yang ada di `JUBELIO_APP_STORE_ORIGIN`.
 
 `jti` yang sudah dipakai dicatat di tabel `used_session_tokens`, jadi penolakan token yang dipakai ulang tetap berlaku walaupun app jalan di beberapa instance.
+
+## Login manual
+
+Kalau app dibuka tanpa session token (di luar iframe App Store, atau session token gagal didapat), halaman menampilkan form login dengan Merchant ID dan password. `src/app/login/route.ts` mencocokkan password dengan `MANUAL_LOGIN_PASSWORD`, memastikan install untuk merchant itu ada, lalu membuat session yang sama dengan login lewat session token, dengan `sub` berisi `manual`. Login ini hanya untuk development.
 
 ## Database
 

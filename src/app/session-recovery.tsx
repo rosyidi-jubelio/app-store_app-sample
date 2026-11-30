@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { ManualLogin } from '@/app/manual-login';
+
 const REQUEST_TIMEOUT_MS = 5000;
 
 type Status = 'checking' | 'standalone' | 'failed';
@@ -105,17 +107,23 @@ export function SessionRecovery({ appStoreOrigins }: { appStoreOrigins: string[]
 
   if (status === 'failed') {
     return (
-      <p className="text-destructive">
-        Tidak bisa mendapatkan session token dari Jubelio App Store ({reason}). Tutup lalu buka app
-        lagi dari Jubelio.
-      </p>
+      <>
+        <p className="text-destructive">
+          Tidak bisa mendapatkan session token dari Jubelio App Store ({reason}). Tutup lalu buka app
+          lagi dari Jubelio.
+        </p>
+        <ManualLogin />
+      </>
     );
   }
 
   return (
-    <p>
-      Buka app ini dari Jubelio App Store. App berjalan di dalam iframe App Store dan mengenali
-      siapa yang membukanya lewat session token.
-    </p>
+    <>
+      <p>
+        Buka app ini dari Jubelio App Store. App berjalan di dalam iframe App Store dan mengenali
+        siapa yang membukanya lewat session token.
+      </p>
+      <ManualLogin />
+    </>
   );
 }

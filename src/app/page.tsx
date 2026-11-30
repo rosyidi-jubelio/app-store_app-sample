@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 
 import { ApiResults } from '@/app/api-results';
 import { CreateJournalForm } from '@/app/create-journal-form';
+import { ManualLogin } from '@/app/manual-login';
 import { SessionRecovery } from '@/app/session-recovery';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
@@ -25,6 +26,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_session_token: 'Session token tidak valid atau sudah kedaluwarsa (2 menit). Buka app lagi dari Jubelio.',
   session_token_reused: 'Session token ini sudah pernah dipakai. Buka app lagi dari Jubelio.',
   not_installed: 'App belum selesai terpasang untuk merchant ini: authorization code belum pernah ditukar.',
+  invalid_login: 'Merchant ID atau password salah.',
 };
 
 export default function Home({ searchParams }: PageProps<'/'>) {
@@ -90,7 +92,10 @@ async function Connection({ searchParams }: Pick<PageProps<'/'>, 'searchParams'>
         )}
         <h2 className="text-lg font-semibold">Belum ada session</h2>
         {errorCode || justInstalled ? (
-          <p>Buka app ini dari Jubelio App Store.</p>
+          <>
+            <p>Buka app ini dari Jubelio App Store.</p>
+            <ManualLogin />
+          </>
         ) : (
           <SessionRecovery appStoreOrigins={config.appStoreOrigins} />
         )}

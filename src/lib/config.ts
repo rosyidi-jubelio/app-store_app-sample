@@ -29,6 +29,7 @@ export const config = {
   appStoreOrigins: optional('JUBELIO_APP_STORE_ORIGIN', 'https://app-store.jubelio.com')
     .split(/[\s,]+/)
     .filter(Boolean),
+  manualLoginPassword: optional('MANUAL_LOGIN_PASSWORD', '123'),
   apiUrl: optional('JUBELIO_API_URL', 'https://poc-open-api.qm-staging-k8s.jubelio.io/openapi/v1'),
   // Local development only: open the app as this merchant without an App Store session token.
   get devMerchantId() {
