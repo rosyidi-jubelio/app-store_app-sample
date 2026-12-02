@@ -19,15 +19,6 @@ function parentOrigin(): string | null {
   }
 }
 
-function isAllowedOrigin(origin: string, allowed: string[]): boolean {
-  const url = new URL(origin);
-  return allowed.some((pattern) => {
-    if (!pattern.includes('://*.')) return pattern === origin;
-    const [scheme, host] = pattern.split('://*.');
-    return url.protocol === `${scheme}:` && url.hostname.endsWith(`.${host}`);
-  });
-}
-
 function requestSessionToken(appStoreOrigins: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     if (window.parent === window) {
@@ -36,7 +27,7 @@ function requestSessionToken(appStoreOrigins: string[]): Promise<string> {
     }
 
     const appStoreOrigin = parentOrigin();
-    if (!appStoreOrigin || !isAllowedOrigin(appStoreOrigin, appStoreOrigins)) {
+    if (!appStoreOrigin || !appStoreOrigins.includes(appStoreOrigin)) {
       reject(new Error('unknown_parent'));
       return;
     }

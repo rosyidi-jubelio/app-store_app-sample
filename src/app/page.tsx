@@ -140,7 +140,7 @@ async function Connection({ searchParams }: Pick<PageProps<'/'>, 'searchParams'>
         <dt className="text-muted-foreground">Merchant ID</dt>
         <dd className="font-mono">{install.merchantId}</dd>
         <dt className="text-muted-foreground">User (sub)</dt>
-        <dd className="font-mono">{session.userId}</dd>
+        <dd className="font-mono">{session.userId || '-'}</dd>
         <dt className="text-muted-foreground">Nama perusahaan</dt>
         <dd>{merchant?.company_name ?? '-'}</dd>
         <dt className="text-muted-foreground">Plan</dt>

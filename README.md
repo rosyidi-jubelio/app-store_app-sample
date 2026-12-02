@@ -24,7 +24,7 @@ Isi `.env.local`:
 | -------- | --- |
 | `JUBELIO_CLIENT_ID` | `client_id` app dari Dev Console |
 | `JUBELIO_CLIENT_SECRET` | `client_secret` app dari Dev Console |
-| `JUBELIO_APP_STORE_ORIGIN` | Origin App Store yang boleh meng-embed app, bisa lebih dari satu dipisah spasi dan boleh wildcard subdomain, mis. `https://app-store.jubelio.com https://*.jubelio.io http://localhost:3300` (default `https://app-store.jubelio.com`) |
+| `JUBELIO_APP_STORE_ORIGIN` | Origin parent yang boleh meng-embed app (App Store, dan Dev Console untuk sandbox), dipisah spasi dan dicocokkan persis tanpa wildcard, mis. `https://app-store.jubelio.com https://developer.jubelio.com`. Untuk staging: `https://web-app-store.qm-staging-k8s.jubelio.io https://web-app-store-sub.qm-staging-k8s.jubelio.io https://dev-console-web.qm-staging-k8s.jubelio.io https://dev-console-web-sub.qm-staging-k8s.jubelio.io` (default `https://app-store.jubelio.com`) |
 | `JUBELIO_AUTH_URL` | Base URL `open-api-auth` (default staging) |
 | `JUBELIO_API_URL` | Base URL Open API gateway (default staging) |
 | `SESSION_SECRET` | String acak untuk menandatangani cookie session |
@@ -42,7 +42,7 @@ App tidak memulai OAuth sendiri (tidak ada `/oauth/authorize`). Alurnya:
 
 ## Session token (embedded app)
 
-App berjalan di dalam iframe App Store, jadi cookie login Jubelio tidak sampai ke app. App mengenali siapa yang membukanya lewat session token: JWT HS256 yang ditandatangani dengan `client_secret`, berlaku 2 menit, berisi `iss`, `aud`, `sub` (user), `merchant_id`, `jti`, `iat`, dan `exp`. Session token hanya untuk login ke backend app. Panggilan ke Open API tetap memakai access token hasil install.
+App berjalan di dalam iframe App Store, jadi cookie login Jubelio tidak sampai ke app. App mengenali siapa yang membukanya lewat session token: JWT HS256 yang ditandatangani dengan `client_secret`, berlaku 2 menit, berisi `iss`, `aud`, `sub` (user), `merchant_id`, `jti`, `iat`, dan `exp`. Session token sandbox (app dibuka dari Dev Console) tidak membawa `sub`, dan `merchant_id`-nya berawalan `SBX-`. Session token hanya untuk login ke backend app. Panggilan ke Open API tetap memakai access token hasil install.
 
 1. Saat merchant membuka app, App Store me-render iframe di launch URL dengan `?session_token=...`.
 2. `src/app/launch/route.ts` memverifikasi token lewat `JubelioApi.verifySessionToken()`:
@@ -51,7 +51,7 @@ App berjalan di dalam iframe App Store, jadi cookie login Jubelio tidak sampai k
    - `exp` dan `iat` dengan toleransi 10 detik.
    - `jti` yang sudah pernah dipakai ditolak.
    - Install untuk `merchant_id` itu harus ada.
-3. Kalau valid, app membuat session sendiri (cookie bertanda tangan berisi `merchant_id` dan `sub`, berlaku 1 jam), lalu redirect ke `/` supaya token hilang dari URL. Kalau token datang ke `/`, halaman meneruskannya ke `/launch`.
+3. Kalau valid, app membuat session sendiri (cookie bertanda tangan berisi `merchant_id` dan `sub` kalau ada, berlaku 1 jam), lalu redirect ke `/` supaya token hilang dari URL. Kalau token datang ke `/`, halaman meneruskannya ke `/launch`.
 4. Kalau session hilang saat app masih terbuka (misalnya setelah reload), `src/app/session-recovery.tsx` mengirim `postMessage` `jubelio.session_token.request` ke parent dengan target origin parent yang sebenarnya (dari `location.ancestorOrigins`, atau `document.referrer` sebagai cadangan) asalkan origin itu ada di `JUBELIO_APP_STORE_ORIGIN`, hanya menerima balasan dari origin itu (timeout 5 detik), lalu menukar token ke `POST /api/session`.
 
 Cookie session memakai `SameSite=None; Secure; Partitioned`, karena cookie `Lax` tidak terkirim dari dalam iframe lintas situs. Header `Content-Security-Policy: frame-ancestors` hanya mengizinkan app di-embed oleh origin yang ada di `JUBELIO_APP_STORE_ORIGIN`.

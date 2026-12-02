@@ -10,7 +10,7 @@ export type TokenSet = {
 export type SessionTokenClaims = {
   iss: string;
   aud: string | string[];
-  sub: string;
+  sub?: string;
   merchant_id: string;
   jti: string;
   iat: number;

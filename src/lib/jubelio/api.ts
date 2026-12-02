@@ -66,7 +66,7 @@ import type {
 const AUTH_URL = 'https://open-api-auth.qm-staging-k8s.jubelio.io';
 const API_URL = 'https://poc-open-api.qm-staging-k8s.jubelio.io/openapi/v1';
 const TIMEOUT_MS = 15_000;
-const MERCHANT_ID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{12}$/i;
+const MERCHANT_ID_PATTERN = /^(SBX-)?[0-9A-HJKMNP-TV-Z]{12}$/i;
 const SESSION_TOKEN_ISSUER = 'https://jubelio.com';
 const SESSION_TOKEN_LEEWAY_SECONDS = 10;
 
@@ -238,8 +238,8 @@ class JubelioApi {
     if (!audience.includes(this.clientId)) {
       throw new SessionTokenError('issued for another app');
     }
-    if (!claims.sub || !claims.jti || !MERCHANT_ID_PATTERN.test(claims.merchant_id ?? '')) {
-      throw new SessionTokenError('missing sub, jti or merchant_id');
+    if (!claims.jti || !MERCHANT_ID_PATTERN.test(claims.merchant_id ?? '')) {
+      throw new SessionTokenError('missing jti or merchant_id');
     }
 
     claims.merchant_id = claims.merchant_id.toUpperCase();

@@ -27,5 +27,5 @@ export async function loginWithSessionToken(token: string): Promise<EmbeddedLogi
     return { ok: false, error: 'not_installed' };
   }
 
-  return { ok: true, merchantId: claims.merchant_id, userId: claims.sub };
+  return { ok: true, merchantId: claims.merchant_id, userId: claims.sub ?? '' };
 }
