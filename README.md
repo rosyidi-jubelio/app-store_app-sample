@@ -132,7 +132,7 @@ const { data: orders } = await api.getOrders(1, 20);
 
 Perilaku `callAPI()`:
 
-- Memasang `Authorization: Bearer` dan `x-jbl-merchant-id` di tiap request.
+- Memasang `Authorization: Bearer` dan `Jubelio-Merchant-Id` di tiap request.
 - Kalau API menjawab `401`, memanggil `refreshToken()` sekali lalu mengulang request dengan token baru.
 - Membuka envelope Open API. Response gagal dilempar sebagai `JubelioApiError` (`status`, `code`, `requestId`, `isMissingScope`).
 

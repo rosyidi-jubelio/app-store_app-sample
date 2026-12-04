@@ -170,7 +170,7 @@ class JubelioApi {
 
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.accessToken}`,
-      'x-jbl-merchant-id': this.merchantId,
+      'jubelio-merchant-id': this.merchantId,
       Accept: 'application/json',
     };
     if (body !== null) headers['Content-Type'] = 'application/json';
