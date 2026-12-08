@@ -7,60 +7,125 @@ import type {
   Account,
   AccountCategory,
   AccountSummary,
+  ActionResult,
   Asset,
   AssetDepreciation,
   AssetSummary,
   AttributeMapping,
   AttributeOption,
   Bill,
+  BillInput,
   BillSummary,
   CashBankTransaction,
+  CashBankTransactionInput,
   CashBankTransactionSummary,
   Category,
+  CategoryInput,
+  CategoryMapping,
+  CategoryMappingInput,
   CategoryMappingItem,
   CategorySummary,
   ChannelCategoryDetail,
   ContactDetail,
   ContactSummary,
   CustomerPayment,
+  CustomerPaymentInput,
   CustomerPaymentSummary,
   Invoice,
   InvoiceCogs,
+  InvoiceFromSalesOrderInput,
+  InvoiceInput,
   InvoiceSummary,
+  Item,
   Journal,
   JournalInput,
   JournalSummary,
   LocationDetail,
-  Location,
   MerchantProfile,
   OfflinePrice,
+  OfflinePriceAdjustmentInput,
   OnlinePrice,
-  Order,
+  OnlinePriceAdjustmentInput,
+  OnlinePromotionSummary,
+  OnlineSlashPricePromotion,
+  PacklistCreateInput,
   Page,
+  PicklistCreateInput,
+  PicklistScanInput,
   PriceAdjustment,
   PriceAdjustmentItem,
   PriceSyncFailure,
   Product,
+  ProductInput,
   ProductSummary,
+  PromotionItemCandidate,
   PromotionPrice,
   PurchaseOrder,
+  PurchaseOrderInput,
   PurchaseOrderSummary,
   PurchaseReturn,
+  PurchaseReturnInput,
   PurchaseReturnSummary,
-  Region,
-  RegionLevel,
+  PutawayCreateInput,
+  PutawayPlaceInput,
+  ReceivePurchaseOrderInput,
+  ReceiveTransferInput,
+  RegionCity,
+  RegionDistrict,
+  RegionProvince,
+  RegionSubdistrict,
   SalesOrder,
   SalesOrderEscrow,
+  SalesOrderInput,
   SalesOrderSummary,
   SalesReturn,
+  SalesReturnInput,
   SalesReturnSummary,
   SessionTokenClaims,
+  ShipmentCreateInput,
+  ShipmentOrdersAddInput,
+  SlashPriceInput,
+  Store,
   SupplierPayment,
+  SupplierPaymentInput,
   SupplierPaymentSummary,
   Tax,
   TokenSet,
+  TransferOutCreateInput,
+  UploadedImage,
   VariationMapping,
   VariationOption,
+  WmsInboundBarcodes,
+  WmsInboundItemReceiveSummary,
+  WmsInboundPurchaseOrderSummary,
+  WmsInboundTransfer,
+  WmsInboundTransferSummary,
+  WmsIncomingTransfer,
+  WmsItemReceiveType,
+  WmsLocationDefaultBin,
+  WmsLocationItemOnStock,
+  WmsOnlineReturnLine,
+  WmsOrderDetail,
+  WmsPacklist,
+  WmsPicklist,
+  WmsPicklistCreateResult,
+  WmsPicklistSummary,
+  WmsPurchaseReturnBillItem,
+  WmsPurchaseReturnSummary,
+  WmsPurchaseReturnSupplierBill,
+  WmsPutaway,
+  WmsPutawaySummary,
+  WmsQueueOrder,
+  WmsReceivedTransfer,
+  WmsSalesReturnInput,
+  WmsSalesReturnSource,
+  WmsShipment,
+  WmsShipmentPrint,
+  WmsShipmentSummary,
+  WmsShippingLabelResult,
+  WmsTransferOut,
+  WmsTransferOutDeliveryNote,
+  WmsTransferOutSummary,
 } from '@/lib/jubelio/types';
 
 const AUTH_URL = 'https://open-api-auth.qm-staging-k8s.jubelio.io';
@@ -173,11 +238,13 @@ class JubelioApi {
       'jubelio-merchant-id': this.merchantId,
       Accept: 'application/json',
     };
-    if (body !== null) headers['Content-Type'] = 'application/json';
+    // FormData (multipart upload) sets its own Content-Type with the boundary.
+    const isForm = body instanceof FormData;
+    if (body !== null && !isForm) headers['Content-Type'] = 'application/json';
     const res = await fetch(url, {
       method,
       headers,
-      body: body === null ? undefined : JSON.stringify(body),
+      body: body === null ? undefined : isForm ? body : JSON.stringify(body),
       cache: 'no-store',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -296,6 +363,11 @@ class JubelioApi {
     return res.data;
   }
 
+  /** Needs `merchant.store.read`. Not paged. */
+  getStores() {
+    return this.getOne<Store[]>('/stores');
+  }
+
   // ── Catalog: Categories ──
 
   getCategories(page = 1, pageSize = 20, q?: string) {
@@ -362,8 +434,13 @@ class JubelioApi {
     });
   }
 
-  getProduct(productId: number) {
-    return this.getOne<Product>(`/catalog/products/${productId}`);
+  getProduct(itemGroupId: number) {
+    return this.getOne<Product>(`/catalog/products/${itemGroupId}`);
+  }
+
+  /** One row per SKU (item). */
+  getItems(page = 1, pageSize = 20, q?: string) {
+    return this.getList<Item>('/catalog/items', page, pageSize, { q });
   }
 
   // ── Catalog: Prices ──
@@ -398,14 +475,196 @@ class JubelioApi {
     return this.getList<PriceAdjustmentItem>(`/catalog/prices/adjustments/${adjustmentId}/items`, page, pageSize);
   }
 
-  // ── WMS ──
+  // ── Catalog: Promotions ──
 
-  getLocations(page = 1, pageSize = 20, q?: string) {
-    return this.getList<Location>('/locations', page, pageSize, { q });
+  getOnlinePromotions(page = 1, pageSize = 20) {
+    return this.getList<OnlinePromotionSummary>('/catalog/promotions/online', page, pageSize);
   }
 
+  /** SKUs of a store that can still join a promotion. `storeId` is required. */
+  getPromotionItemCandidates(storeId: number, page = 1, pageSize = 20) {
+    return this.getList<PromotionItemCandidate>('/catalog/promotions/online/items', page, pageSize, {
+      store_id: storeId,
+    });
+  }
+
+  // ── WMS: Locations ──
+
   getLocation(locationId: number) {
-    return this.getOne<LocationDetail>(`/locations/${locationId}`);
+    return this.getOne<LocationDetail>(`/wms/locations/${locationId}`);
+  }
+
+  getLocationDefaultBin(locationId: number) {
+    return this.getOne<WmsLocationDefaultBin>(`/wms/locations/${locationId}/default-bin`);
+  }
+
+  getLocationItemsOnStock(locationId: number, page = 1, pageSize = 20) {
+    return this.getList<WmsLocationItemOnStock>(`/wms/locations/${locationId}/items-on-stock`, page, pageSize);
+  }
+
+  // ── WMS: Picking ──
+
+  getReadyToPick(page = 1, pageSize = 20) {
+    return this.getList<WmsQueueOrder>('/wms/picklists/ready-to-pick', page, pageSize);
+  }
+
+  getPicklists(page = 1, pageSize = 20) {
+    return this.getList<WmsPicklistSummary>('/wms/picklists', page, pageSize);
+  }
+
+  getFinishedPicks(page = 1, pageSize = 20) {
+    return this.getList<WmsQueueOrder>('/wms/picklists/finished', page, pageSize);
+  }
+
+  getPicklist(picklistId: number) {
+    return this.getOne<WmsPicklist>(`/wms/picklists/${picklistId}`);
+  }
+
+  getPicklistOrder(salesorderId: number) {
+    return this.getOne<WmsOrderDetail>(`/wms/picklists/orders/${salesorderId}`);
+  }
+
+  // ── WMS: Packing ──
+
+  getReadyToPack(page = 1, pageSize = 20) {
+    return this.getList<WmsQueueOrder>('/wms/packlists/ready-to-pack', page, pageSize);
+  }
+
+  getPacklists(page = 1, pageSize = 20) {
+    return this.getList<WmsQueueOrder>('/wms/packlists', page, pageSize);
+  }
+
+  getFinishedPacks(page = 1, pageSize = 20) {
+    return this.getList<WmsQueueOrder>('/wms/packlists/finished', page, pageSize);
+  }
+
+  getPacklist(packlistId: number) {
+    return this.getOne<WmsPacklist>(`/wms/packlists/${packlistId}`);
+  }
+
+  getPacklistOrder(salesorderId: number) {
+    return this.getOne<WmsOrderDetail>(`/wms/packlists/orders/${salesorderId}`);
+  }
+
+  // ── WMS: Shipments ──
+
+  getReadyToShip(page = 1, pageSize = 20) {
+    return this.getList<WmsQueueOrder>('/wms/shipments/ready-to-ship', page, pageSize);
+  }
+
+  getShipmentOrder(salesorderId: number) {
+    return this.getOne<WmsOrderDetail>(`/wms/shipments/orders/${salesorderId}`);
+  }
+
+  getShipments(page = 1, pageSize = 20) {
+    return this.getList<WmsShipmentSummary>('/wms/shipments', page, pageSize);
+  }
+
+  getShipment(shipmentId: number) {
+    return this.getOne<WmsShipment>(`/wms/shipments/${shipmentId}`);
+  }
+
+  /** Returns the manifest as a base64 file. */
+  getShipmentPrint(shipmentId: number) {
+    return this.getOne<WmsShipmentPrint>(`/wms/shipments/${shipmentId}/print`);
+  }
+
+  // ── WMS: Inbound ──
+
+  getInboundPurchaseOrders(page = 1, pageSize = 20) {
+    return this.getList<WmsInboundPurchaseOrderSummary>('/wms/inbound/purchase-orders', page, pageSize);
+  }
+
+  getInboundPurchaseOrder(purchaseorderId: number) {
+    return this.getOne<PurchaseOrder>(`/wms/inbound/purchase-orders/${purchaseorderId}`);
+  }
+
+  getInboundTransfers(page = 1, pageSize = 20) {
+    return this.getList<WmsInboundTransferSummary>('/wms/inbound/transfers', page, pageSize);
+  }
+
+  getInboundTransfer(itemTransferId: number) {
+    return this.getOne<WmsInboundTransfer>(`/wms/inbound/transfers/${itemTransferId}`);
+  }
+
+  /** `status` is required by the API. */
+  getOnlineChannelReturns(
+    status: 'unprocessed' | 'rejected' | 'approved' | 'completed' = 'unprocessed',
+    page = 1,
+    pageSize = 20,
+  ) {
+    return this.getList<WmsOnlineReturnLine>('/wms/inbound/online-channel-return', page, pageSize, { status });
+  }
+
+  getItemReceives(page = 1, pageSize = 20, type: WmsItemReceiveType = 'all') {
+    return this.getList<WmsInboundItemReceiveSummary>('/wms/inbound/item-receives', page, pageSize, { type });
+  }
+
+  getItemReceiveBill(billId: number) {
+    return this.getOne<Bill>(`/wms/inbound/item-receives/bills/${billId}`);
+  }
+
+  getItemReceiveBillBarcodes(billId: number) {
+    return this.getOne<WmsInboundBarcodes>(`/wms/inbound/item-receives/bills/${billId}/barcodes`);
+  }
+
+  getItemReceiveTransfer(itemTransferId: number) {
+    return this.getOne<WmsReceivedTransfer>(`/wms/inbound/item-receives/transfers/${itemTransferId}`);
+  }
+
+  /** Invoices of a sales order that can be returned. `salesorderNo` is required. */
+  getSalesReturnSource(salesorderNo: string) {
+    return this.getOne<WmsSalesReturnSource[]>('/wms/inbound/item-receives/sales-returns/source', {
+      salesorder_no: salesorderNo,
+    });
+  }
+
+  getItemReceiveSalesReturn(salesReturnId: number) {
+    return this.getOne<SalesReturn>(`/wms/inbound/item-receives/sales-returns/${salesReturnId}`);
+  }
+
+  // ── WMS: Putaway ──
+
+  getPutaways(page = 1, pageSize = 20) {
+    return this.getList<WmsPutawaySummary>('/wms/inbound/item-putaway', page, pageSize);
+  }
+
+  getPutaway(putawayId: number) {
+    return this.getOne<WmsPutaway>(`/wms/inbound/item-putaway/${putawayId}`);
+  }
+
+  // ── WMS: Outbound ──
+
+  getWmsPurchaseReturns(page = 1, pageSize = 20) {
+    return this.getList<WmsPurchaseReturnSummary>('/wms/outbound/purchase-returns', page, pageSize);
+  }
+
+  getPurchaseReturnSuppliers(page = 1, pageSize = 20) {
+    return this.getList<ContactSummary>('/wms/outbound/purchase-returns/suppliers', page, pageSize);
+  }
+
+  getPurchaseReturnSupplierBills(supplierId: number, page = 1, pageSize = 20) {
+    return this.getList<WmsPurchaseReturnSupplierBill>(
+      `/wms/outbound/purchase-returns/suppliers/${supplierId}/bills`,
+      page,
+      pageSize,
+    );
+  }
+
+  getPurchaseReturnBillItems(billId: number) {
+    return this.getOne<WmsPurchaseReturnBillItem[]>(`/wms/outbound/purchase-returns/bills/${billId}/items`);
+  }
+
+  getWmsPurchaseReturn(purchaseReturnId: number) {
+    return this.getOne<PurchaseReturn>(`/wms/outbound/purchase-returns/${purchaseReturnId}`);
+  }
+
+  getTransfersOut(state: 'open' | 'in-transit' | 'finished', page = 1, pageSize = 20) {
+    return this.getList<WmsTransferOutSummary>(`/wms/outbound/transfers-out/${state}`, page, pageSize);
+  }
+
+  getTransferOut(itemTransferId: number) {
+    return this.getOne<WmsTransferOut>(`/wms/outbound/transfers-out/${itemTransferId}`);
   }
 
   // ── Finance ──
@@ -544,29 +803,245 @@ class JubelioApi {
     return this.getOne<Journal>(`/finance/journals/${journalId}`);
   }
 
-  /** Needs `finance.journal.create`. Total debit must equal total credit. Returns the journal as stored. */
-  async createJournal(input: JournalInput) {
-    const res = await this.callAPI<Journal>('POST', '/finance/journals', {}, input);
+  // ── Reference ──
+
+  getProvinces() {
+    return this.getOne<RegionProvince[]>('/regions/provinces');
+  }
+
+  getCities(provinceId: string) {
+    return this.getOne<RegionCity[]>('/regions/cities', { province_id: provinceId });
+  }
+
+  getDistricts(cityId: string) {
+    return this.getOne<RegionDistrict[]>('/regions/districts', { city_id: cityId });
+  }
+
+  getSubdistricts(districtId: string) {
+    return this.getOne<RegionSubdistrict[]>('/regions/subdistricts', { district_id: districtId });
+  }
+
+  // ── POST: Catalog ──
+
+  /** Needs `catalog.category.write`. `parent_id` 0 makes a root category. */
+  async createCategory(input: CategoryInput) {
+    const res = await this.callAPI<ActionResult>('POST', '/catalog/categories', {}, input);
     return res.data;
   }
 
-  // ── Reference ──
-
-  /** `parentId` is required for every level except `province`. */
-  getRegions(level: RegionLevel, parentId?: string) {
-    return this.getOne<Region[]>('/regions', { level, parent_id: parentId });
+  /** Needs `catalog.category.write`. Maps a Jubelio category to a marketplace category. */
+  async saveCategoryMapping(input: CategoryMappingInput) {
+    const res = await this.callAPI<CategoryMapping>('POST', '/catalog/categories/mappings', {}, input);
+    return res.data;
   }
 
-  async getOrders(page = 1, pageSize = 20, q?: string): Promise<Page<Order>> {
-    const res = await this.callAPI<Order[]>('GET', '/orders', {
-      page,
-      page_size: pageSize,
-      q,
-    });
-    return {
-      data: res.data,
-      meta: res.meta as Page<Order>['meta'],
-    };
+  /** Needs `catalog.product.write`. */
+  async createProduct(input: ProductInput) {
+    const res = await this.callAPI<Product>('POST', '/catalog/products', {}, input);
+    return res.data;
+  }
+
+  /** Needs `catalog.product_image.write`. Sent as multipart/form-data. The returned `url` goes into a product's `images`. */
+  async uploadImage(file: Blob, name: string, altName?: string) {
+    const form = new FormData();
+    form.append('file', file, name);
+    form.append('name', name);
+    if (altName) form.append('alt_name', altName);
+    const res = await this.callAPI<UploadedImage>('POST', '/catalog/images', {}, form);
+    return res.data;
+  }
+
+  /** Needs `catalog.price.write`. Changes SKU default prices and/or store prices. */
+  async createOnlinePriceAdjustment(input: OnlinePriceAdjustmentInput) {
+    const res = await this.callAPI<ActionResult>('POST', '/catalog/prices/adjustments/online', {}, input);
+    return res.data;
+  }
+
+  /** Needs `catalog.price.write`. Changes SKU prices per location. */
+  async createOfflinePriceAdjustment(input: OfflinePriceAdjustmentInput) {
+    const res = await this.callAPI<ActionResult>('POST', '/catalog/prices/adjustments/offline', {}, input);
+    return res.data;
+  }
+
+  /** Needs `catalog.promotion.write`. */
+  async createSlashPricePromotion(input: SlashPriceInput) {
+    const res = await this.callAPI<OnlineSlashPricePromotion>(
+      'POST',
+      '/catalog/promotions/online/slash-price',
+      {},
+      input,
+    );
+    return res.data;
+  }
+
+  // ── POST: WMS ──
+
+  /** Needs `wms.shipping_label.write`. Labels come back as base64 files. */
+  async printShippingLabels(salesorderIds: number[]) {
+    const res = await this.callAPI<WmsShippingLabelResult>(
+      'POST',
+      '/wms/orders/shipping-labels',
+      {},
+      {
+        salesorder_ids: salesorderIds,
+      },
+    );
+    return res.data;
+  }
+
+  /** Needs `wms.picklist.write`. */
+  async createPicklist(input: PicklistCreateInput) {
+    const res = await this.callAPI<WmsPicklistCreateResult>('POST', '/wms/picklists', {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.picklist.write`. Picks one unit of a picklist line. */
+  async scanPicklist(picklistId: number, input: PicklistScanInput) {
+    const res = await this.callAPI<WmsPicklist>('POST', `/wms/picklists/${picklistId}/scans`, {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.packlist.write`. */
+  async createPacklist(input: PacklistCreateInput) {
+    const res = await this.callAPI<WmsPacklist>('POST', '/wms/packlists', {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.shipment.write`. */
+  async createShipment(input: ShipmentCreateInput) {
+    const res = await this.callAPI<WmsShipment>('POST', '/wms/shipments', {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.shipment.write`. */
+  async addShipmentOrders(shipmentId: number, input: ShipmentOrdersAddInput) {
+    const res = await this.callAPI<WmsShipment>('POST', `/wms/shipments/${shipmentId}/orders`, {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.purchase_order.write`. Receives purchase order lines into a new bill. */
+  async receivePurchaseOrder(purchaseorderId: number, input: ReceivePurchaseOrderInput) {
+    const res = await this.callAPI<Bill>('POST', `/wms/inbound/purchase-orders/${purchaseorderId}/bills`, {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.transfer_in.write`. */
+  async receiveTransfer(itemTransferId: number, input: ReceiveTransferInput) {
+    const res = await this.callAPI<WmsIncomingTransfer>('POST', `/wms/inbound/transfers/${itemTransferId}`, {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.item_receive.write`. */
+  async receiveSalesReturn(input: WmsSalesReturnInput) {
+    const res = await this.callAPI<SalesReturn>('POST', '/wms/inbound/item-receives/sales-returns', {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.putaway.write`. */
+  async createPutaway(input: PutawayCreateInput) {
+    const res = await this.callAPI<WmsPutaway>('POST', '/wms/inbound/item-putaway', {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.putaway.write`. */
+  async placePutawayItem(putawayId: number, input: PutawayPlaceInput) {
+    const res = await this.callAPI<WmsPutaway>('POST', `/wms/inbound/item-putaway/${putawayId}/items`, {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.putaway.write`. No body. */
+  async finishPutaway(putawayId: number) {
+    const res = await this.callAPI<WmsPutaway>('POST', `/wms/inbound/item-putaway/${putawayId}/finish`);
+    return res.data;
+  }
+
+  /** Needs `wms.purchase_return.write`. Same body as POST /finance/purchase-returns. */
+  async createWmsPurchaseReturn(input: PurchaseReturnInput) {
+    const res = await this.callAPI<PurchaseReturn>('POST', '/wms/outbound/purchase-returns', {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.transfer_out.write`. */
+  async createTransferOut(input: TransferOutCreateInput) {
+    const res = await this.callAPI<WmsTransferOut>('POST', '/wms/outbound/transfers-out', {}, input);
+    return res.data;
+  }
+
+  /** Needs `wms.transfer_out.write`. No body; returns the delivery note as a base64 file. */
+  async printTransferOut(itemTransferId: number) {
+    const res = await this.callAPI<WmsTransferOutDeliveryNote>(
+      'POST',
+      `/wms/outbound/transfers-out/${itemTransferId}/print`,
+    );
+    return res.data;
+  }
+
+  // ── POST: Finance ──
+
+  /** Needs `finance.invoice.create`. Invoices a whole sales order. */
+  async createInvoiceFromSalesOrder(input: InvoiceFromSalesOrderInput) {
+    const res = await this.callAPI<Invoice>('POST', '/finance/invoices/from-salesorder', {}, input);
+    return res.data;
+  }
+
+  /** Needs `finance.invoice.create`. */
+  async createInvoice(input: InvoiceInput) {
+    const res = await this.callAPI<Invoice>('POST', '/finance/invoices', {}, input);
+    return res.data;
+  }
+
+  /** Needs `finance.sales_return.create`. */
+  async createSalesReturn(input: SalesReturnInput) {
+    const res = await this.callAPI<SalesReturn>('POST', '/finance/sales-returns', {}, input);
+    return res.data;
+  }
+
+  /** Needs `finance.bill.create`. */
+  async createBill(input: BillInput) {
+    const res = await this.callAPI<Bill>('POST', '/finance/bills', {}, input);
+    return res.data;
+  }
+
+  /** Needs `finance.purchase_return.create`. */
+  async createPurchaseReturn(input: PurchaseReturnInput) {
+    const res = await this.callAPI<PurchaseReturn>('POST', '/finance/purchase-returns', {}, input);
+    return res.data;
+  }
+
+  /** Needs `finance.customer_payment.create`. */
+  async createCustomerPayment(input: CustomerPaymentInput) {
+    const res = await this.callAPI<CustomerPayment>('POST', '/finance/customer-payments', {}, input);
+    return res.data;
+  }
+
+  /** Needs `finance.supplier_payment.create`. */
+  async createSupplierPayment(input: SupplierPaymentInput) {
+    const res = await this.callAPI<SupplierPayment>('POST', '/finance/supplier-payments', {}, input);
+    return res.data;
+  }
+
+  /** Needs `finance.cashbank_transaction.create`. */
+  async createCashBankTransaction(input: CashBankTransactionInput) {
+    const res = await this.callAPI<CashBankTransaction>('POST', '/finance/cash-bank-transactions', {}, input);
+    return res.data;
+  }
+
+  /** Needs `finance.sales_order.create`. */
+  async createSalesOrder(input: SalesOrderInput) {
+    const res = await this.callAPI<SalesOrder>('POST', '/finance/sales-orders', {}, input);
+    return res.data;
+  }
+
+  /** Needs `finance.purchase_order.create`. */
+  async createPurchaseOrder(input: PurchaseOrderInput) {
+    const res = await this.callAPI<PurchaseOrder>('POST', '/finance/purchase-orders', {}, input);
+    return res.data;
+  }
+
+  /** Needs `finance.journal.create`. Total debit must equal total credit. */
+  async createJournal(input: JournalInput) {
+    const res = await this.callAPI<Journal>('POST', '/finance/journals', {}, input);
+    return res.data;
   }
 }
 
